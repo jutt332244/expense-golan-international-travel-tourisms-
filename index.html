@@ -4,13 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GOLAN INTERNATIONAL TRAVEL & TOURISMS - Expense Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
-    body { background: #f4f6f9; margin: 0; padding: 20px; color: #333; }
-    .container { max-width: 720px; margin: auto; background: #fff; padding: 22px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-top: 5px solid #1e3a8a; }
+    body { background: #f4f6f9; margin: 0; padding: 16px; color: #333; }
+    .container { max-width: 740px; margin: auto; background: #fff; padding: 22px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-top: 5px solid #1e3a8a; }
     .header { text-align: center; margin-bottom: 20px; }
     .header h2 { margin: 0; color: #1e3a8a; font-size: 20px; letter-spacing: 0.5px; }
     .header p { margin: 4px 0 0; color: #64748b; font-size: 13px; font-weight: 600; }
+
+    /* Login Box */
+    #loginBox { max-width: 360px; margin: 20px auto; display: none; }
+    #loginBox input { width: 100%; margin-bottom: 10px; }
+    #loginBox button { width: 100%; }
 
     /* Summary Cards */
     .summary { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
@@ -22,25 +28,28 @@
     .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
     input { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; outline: none; }
     input:focus { border-color: #1e3a8a; }
-    #date { width: 140px; }
+    #date { width: 145px; }
     #item { flex: 2; min-width: 160px; }
     #amount { flex: 1; min-width: 100px; }
     button { padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; }
     .btn-add { background: #1e3a8a; color: #fff; }
     .btn-add:hover { background: #1e40af; }
+    .btn-add:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    /* Table */
-    .actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .btn-export { background: #16a34a; color: #fff; padding: 7px 12px; font-size: 13px; }
-    .btn-export:hover { background: #15803d; }
-    .btn-clear { background: #ef4444; color: #fff; padding: 7px 12px; font-size: 13px; }
+    /* Table & Actions */
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+    .btn-sm { padding: 7px 12px; font-size: 13px; color: #fff; }
+    .btn-refresh { background: #475569; }
+    .btn-export { background: #16a34a; }
+    .btn-logout { background: #ef4444; }
     table { width: 100%; border-collapse: collapse; margin-top: 5px; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
     th { background: #f8fafc; color: #475569; }
-    .amount-col { text-align: right; font-weight: 600; }
+    .amount-col { text-align: right; font-weight: 600; white-space: nowrap; }
     .del-btn { background: none; color: #ef4444; padding: 2px 6px; font-size: 16px; }
     .del-btn:hover { background: #fee2e2; }
     .empty { text-align: center; color: #94a3b8; padding: 20px; }
+    #appBox { display: none; }
   </style>
 </head>
 <body>
@@ -48,99 +57,170 @@
 <div class="container">
   <div class="header">
     <h2>GOLAN INTERNATIONAL TRAVEL &amp; TOURISMS</h2>
-    <p>Office Expense Tracker</p>
+    <p>Cloud Office Expense Tracker</p>
   </div>
 
-  <div class="summary">
-    <div class="card">
-      <small>Aaj Ka Kharch</small>
-      <strong id="todayTotal">Rs. 0</strong>
-    </div>
-    <div class="card">
-      <small>Is Mahine Ka Kharch</small>
-      <strong id="monthTotal">Rs. 0</strong>
-    </div>
-    <div class="card">
-      <small>Total Kharch</small>
-      <strong id="allTotal">Rs. 0</strong>
-    </div>
+  <!-- Login Section -->
+  <div id="loginBox">
+    <form id="loginForm">
+      <input type="email" id="loginEmail" placeholder="Office Email" required>
+      <input type="password" id="loginPassword" placeholder="Password" required>
+      <button type="submit" class="btn-add" id="loginBtn">Login</button>
+    </form>
   </div>
 
-  <form class="form-row" id="expenseForm">
-    <input type="date" id="date" required>
-    <input type="text" id="item" list="quickItems" placeholder="Kharch ki tafseel (e.g. Chai, Courier)" required>
-    <datalist id="quickItems">
-      <option value="Chai / Refreshment">
-      <option value="Printing / Stationery">
-      <option value="Courier / TCS">
-      <option value="Utility Bill">
-      <option value="Internet / Phone">
-      <option value="Petrol / Conveyance">
-      <option value="Office Maintenance">
-    </datalist>
-    <input type="number" id="amount" placeholder="Rs." min="1" step="any" required>
-    <button type="submit" class="btn-add">+ Add</button>
-  </form>
-
-  <div class="actions">
-    <strong style="font-size: 14px; color: #475569;">Expense History</strong>
-    <div>
-      <button class="btn-export" onclick="exportCSV()">Excel Download</button>
-      <button class="btn-clear" onclick="clearAll()">Clear All</button>
+  <!-- Main App Section -->
+  <div id="appBox">
+    <div class="summary">
+      <div class="card">
+        <small>Aaj Ka Kharch</small>
+        <strong id="todayTotal">Rs. 0</strong>
+      </div>
+      <div class="card">
+        <small>Is Mahine Ka Kharch</small>
+        <strong id="monthTotal">Rs. 0</strong>
+      </div>
+      <div class="card">
+        <small>Total Kharch</small>
+        <strong id="allTotal">Rs. 0</strong>
+      </div>
     </div>
-  </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th>Date</th>
-        <th>Details</th>
-        <th class="amount-col">Amount</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody id="list"></tbody>
-  </table>
+    <form class="form-row" id="expenseForm">
+      <input type="date" id="date" required>
+      <input type="text" id="item" list="quickItems" placeholder="Kharch ki tafseel (e.g. Chai, Courier)" required>
+      <datalist id="quickItems">
+        <option value="Chai / Refreshment">
+        <option value="Printing / Stationery">
+        <option value="Courier / TCS">
+        <option value="Utility Bill">
+        <option value="Internet / Phone">
+        <option value="Petrol / Conveyance">
+        <option value="Office Maintenance">
+      </datalist>
+      <input type="number" id="amount" placeholder="Rs." min="1" step="any" required>
+      <button type="submit" class="btn-add" id="addBtn">+ Add</button>
+    </form>
+
+    <div class="actions">
+      <strong style="font-size: 14px; color: #475569;">Expense History</strong>
+      <div style="display: flex; gap: 6px;">
+        <button class="btn-sm btn-refresh" onclick="loadExpenses()">Refresh</button>
+        <button class="btn-sm btn-export" onclick="exportCSV()">Excel Download</button>
+        <button class="btn-sm btn-logout" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Details</th>
+          <th class="amount-col">Amount</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="list"></tbody>
+    </table>
+  </div>
 </div>
 
 <script>
-  const form = document.getElementById('expenseForm');
+  const SUPABASE_URL = 'https://dreoetdtqthwocwynjkw.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_CV8HbchWOZ8sSyo1mYuNgA__PtrqHCh';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const loginBox = document.getElementById('loginBox');
+  const appBox = document.getElementById('appBox');
   const dateInput = document.getElementById('date');
   const itemInput = document.getElementById('item');
   const amountInput = document.getElementById('amount');
   const listEl = document.getElementById('list');
+  const addBtn = document.getElementById('addBtn');
 
   const getToday = () => new Date().toLocaleDateString('en-CA');
   dateInput.value = getToday();
 
-  let expenses = JSON.parse(localStorage.getItem('golan_office_expenses') || '[]');
+  let currentExpenses = [];
 
-  function saveAndRender() {
-    localStorage.setItem('golan_office_expenses', JSON.stringify(expenses));
+  async function checkSession() {
+    const { data: { session } } = await db.auth.getSession();
+    toggleView(session);
+  }
+
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+      toggleView(session);
+    }
+  });
+
+  function toggleView(session) {
+    if (session) {
+      loginBox.style.display = 'none';
+      appBox.style.display = 'block';
+      loadExpenses();
+    } else {
+      loginBox.style.display = 'block';
+      appBox.style.display = 'none';
+    }
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true;
+    btn.textContent = 'Logging in...';
+
+    const { error } = await db.auth.signInWithPassword({
+      email: document.getElementById('loginEmail').value.trim(),
+      password: document.getElementById('loginPassword').value
+    });
+
+    btn.disabled = false;
+    btn.textContent = 'Login';
+    if (error) alert('Login Error: ' + error.message);
+  });
+
+  async function logout() {
+    await db.auth.signOut();
+  }
+
+  async function loadExpenses() {
+    listEl.innerHTML = '<tr><td colspan="4" class="empty">Loading...</td></tr>';
+    const { data, error } = await db
+      .from('expenses')
+      .select('*')
+      .order('date', { ascending: false })
+      .order('id', { ascending: false });
+
+    if (error) {
+      alert('Data load error: ' + error.message);
+      return;
+    }
+
+    currentExpenses = data || [];
     render();
   }
 
   function render() {
     const today = getToday();
     const currentMonth = today.slice(0, 7);
-
     let todaySum = 0, monthSum = 0, allSum = 0;
 
-    const sorted = [...expenses].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-
-    if (sorted.length === 0) {
+    if (currentExpenses.length === 0) {
       listEl.innerHTML = '<tr><td colspan="4" class="empty">Abhi koi expense add nahi kiya gaya.</td></tr>';
     } else {
-      listEl.innerHTML = sorted.map(exp => {
-        allSum += exp.amount;
-        if (exp.date === today) todaySum += exp.amount;
-        if (exp.date.startsWith(currentMonth)) monthSum += exp.amount;
+      listEl.innerHTML = currentExpenses.map(exp => {
+        const amt = Number(exp.amount);
+        allSum += amt;
+        if (exp.date === today) todaySum += amt;
+        if (exp.date.startsWith(currentMonth)) monthSum += amt;
 
         return `
           <tr>
             <td>${exp.date}</td>
             <td>${escapeHtml(exp.item)}</td>
-            <td class="amount-col">Rs. ${exp.amount.toLocaleString()}</td>
+            <td class="amount-col">Rs. ${amt.toLocaleString()}</td>
             <td style="text-align:right">
               <button class="del-btn" onclick="deleteExpense(${exp.id})" title="Delete">&times;</button>
             </td>
@@ -160,43 +240,46 @@
     return div.innerHTML;
   }
 
-  form.addEventListener('submit', (e) => {
+  document.getElementById('expenseForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const amount = parseFloat(amountInput.value);
-    if (!itemInput.value.trim() || isNaN(amount) || amount <= 0) return;
+    const item = itemInput.value.trim();
+    if (!item || isNaN(amount) || amount <= 0) return;
 
-    expenses.push({
-      id: Date.now(),
+    addBtn.disabled = true;
+    addBtn.textContent = 'Saving...';
+
+    const { error } = await db.from('expenses').insert([{
       date: dateInput.value,
-      item: itemInput.value.trim(),
+      item: item,
       amount: amount
-    });
+    }]);
 
-    itemInput.value = '';
-    amountInput.value = '';
-    itemInput.focus();
-    saveAndRender();
+    addBtn.disabled = false;
+    addBtn.textContent = '+ Add';
+
+    if (error) {
+      alert('Save error: ' + error.message);
+    } else {
+      itemInput.value = '';
+      amountInput.value = '';
+      itemInput.focus();
+      loadExpenses();
+    }
   });
 
-  function deleteExpense(id) {
-    if (confirm('Kya aap ye entry delete karna chahte hain?')) {
-      expenses = expenses.filter(e => e.id !== id);
-      saveAndRender();
-    }
-  }
-
-  function clearAll() {
-    if (expenses.length > 0 && confirm('Saara record delete ho jayega. Pehle Excel Download kar lein. Kya aap sure hain?')) {
-      expenses = [];
-      saveAndRender();
-    }
+  async function deleteExpense(id) {
+    if (!confirm('Kya aap ye entry delete karna chahte hain?')) return;
+    const { error } = await db.from('expenses').delete().eq('id', id);
+    if (error) alert('Delete error: ' + error.message);
+    else loadExpenses();
   }
 
   function exportCSV() {
-    if (expenses.length === 0) return alert('Export karne ke liye koi data nahi hai.');
+    if (currentExpenses.length === 0) return alert('Export karne ke liye koi data nahi hai.');
     let csv = '\uFEFFDate,Details,Amount\n';
-    expenses.forEach(e => {
-      const safeItem = '"' + e.item.replace(/"/g, '""') + '"';
+    currentExpenses.forEach(e => {
+      const safeItem = '"' + String(e.item).replace(/"/g, '""') + '"';
       csv += `${e.date},${safeItem},${e.amount}\n`;
     });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -206,7 +289,7 @@
     link.click();
   }
 
-  render();
+  checkSession();
 </script>
 
 </body>
