@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GOLAN INTERNATIONAL TRAVEL & TOURISMS - Expense Tracker</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { background: #f4f6f9; margin: 0; padding: 20px; color: #333; }
+    .container { max-width: 720px; margin: auto; background: #fff; padding: 22px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-top: 5px solid #1e3a8a; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .header h2 { margin: 0; color: #1e3a8a; font-size: 20px; letter-spacing: 0.5px; }
+    .header p { margin: 4px 0 0; color: #64748b; font-size: 13px; font-weight: 600; }
+
+    /* Summary Cards */
+    .summary { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .card { flex: 1; min-width: 140px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; text-align: center; }
+    .card small { color: #64748b; display: block; font-size: 12px; margin-bottom: 4px; }
+    .card strong { font-size: 18px; color: #0f172a; }
+
+    /* Form */
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    input { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; outline: none; }
+    input:focus { border-color: #1e3a8a; }
+    #date { width: 140px; }
+    #item { flex: 2; min-width: 160px; }
+    #amount { flex: 1; min-width: 100px; }
+    button { padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; }
+    .btn-add { background: #1e3a8a; color: #fff; }
+    .btn-add:hover { background: #1e40af; }
+
+    /* Table */
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .btn-export { background: #16a34a; color: #fff; padding: 7px 12px; font-size: 13px; }
+    .btn-export:hover { background: #15803d; }
+    .btn-clear { background: #ef4444; color: #fff; padding: 7px 12px; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 5px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+    th { background: #f8fafc; color: #475569; }
+    .amount-col { text-align: right; font-weight: 600; }
+    .del-btn { background: none; color: #ef4444; padding: 2px 6px; font-size: 16px; }
+    .del-btn:hover { background: #fee2e2; }
+    .empty { text-align: center; color: #94a3b8; padding: 20px; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h2>GOLAN INTERNATIONAL TRAVEL &amp; TOURISMS</h2>
+    <p>Office Expense Tracker</p>
+  </div>
+
+  <div class="summary">
+    <div class="card">
+      <small>Aaj Ka Kharch</small>
+      <strong id="todayTotal">Rs. 0</strong>
+    </div>
+    <div class="card">
+      <small>Is Mahine Ka Kharch</small>
+      <strong id="monthTotal">Rs. 0</strong>
+    </div>
+    <div class="card">
+      <small>Total Kharch</small>
+      <strong id="allTotal">Rs. 0</strong>
+    </div>
+  </div>
+
+  <form class="form-row" id="expenseForm">
+    <input type="date" id="date" required>
+    <input type="text" id="item" list="quickItems" placeholder="Kharch ki tafseel (e.g. Chai, Courier)" required>
+    <datalist id="quickItems">
+      <option value="Chai / Refreshment">
+      <option value="Printing / Stationery">
+      <option value="Courier / TCS">
+      <option value="Utility Bill">
+      <option value="Internet / Phone">
+      <option value="Petrol / Conveyance">
+      <option value="Office Maintenance">
+    </datalist>
+    <input type="number" id="amount" placeholder="Rs." min="1" step="any" required>
+    <button type="submit" class="btn-add">+ Add</button>
+  </form>
+
+  <div class="actions">
+    <strong style="font-size: 14px; color: #475569;">Expense History</strong>
+    <div>
+      <button class="btn-export" onclick="exportCSV()">Excel Download</button>
+      <button class="btn-clear" onclick="clearAll()">Clear All</button>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Details</th>
+        <th class="amount-col">Amount</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="list"></tbody>
+  </table>
+</div>
+
+<script>
+  const form = document.getElementById('expenseForm');
+  const dateInput = document.getElementById('date');
+  const itemInput = document.getElementById('item');
+  const amountInput = document.getElementById('amount');
+  const listEl = document.getElementById('list');
+
+  const getToday = () => new Date().toLocaleDateString('en-CA');
+  dateInput.value = getToday();
+
+  let expenses = JSON.parse(localStorage.getItem('golan_office_expenses') || '[]');
+
+  function saveAndRender() {
+    localStorage.setItem('golan_office_expenses', JSON.stringify(expenses));
+    render();
+  }
+
+  function render() {
+    const today = getToday();
+    const currentMonth = today.slice(0, 7);
+
+    let todaySum = 0, monthSum = 0, allSum = 0;
+
+    const sorted = [...expenses].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+    if (sorted.length === 0) {
+      listEl.innerHTML = '<tr><td colspan="4" class="empty">Abhi koi expense add nahi kiya gaya.</td></tr>';
+    } else {
+      listEl.innerHTML = sorted.map(exp => {
+        allSum += exp.amount;
+        if (exp.date === today) todaySum += exp.amount;
+        if (exp.date.startsWith(currentMonth)) monthSum += exp.amount;
+
+        return `
+          <tr>
+            <td>${exp.date}</td>
+            <td>${escapeHtml(exp.item)}</td>
+            <td class="amount-col">Rs. ${exp.amount.toLocaleString()}</td>
+            <td style="text-align:right">
+              <button class="del-btn" onclick="deleteExpense(${exp.id})" title="Delete">&times;</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('todayTotal').textContent = 'Rs. ' + todaySum.toLocaleString();
+    document.getElementById('monthTotal').textContent = 'Rs. ' + monthSum.toLocaleString();
+    document.getElementById('allTotal').textContent = 'Rs. ' + allSum.toLocaleString();
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amount = parseFloat(amountInput.value);
+    if (!itemInput.value.trim() || isNaN(amount) || amount <= 0) return;
+
+    expenses.push({
+      id: Date.now(),
+      date: dateInput.value,
+      item: itemInput.value.trim(),
+      amount: amount
+    });
+
+    itemInput.value = '';
+    amountInput.value = '';
+    itemInput.focus();
+    saveAndRender();
+  });
+
+  function deleteExpense(id) {
+    if (confirm('Kya aap ye entry delete karna chahte hain?')) {
+      expenses = expenses.filter(e => e.id !== id);
+      saveAndRender();
+    }
+  }
+
+  function clearAll() {
+    if (expenses.length > 0 && confirm('Saara record delete ho jayega. Pehle Excel Download kar lein. Kya aap sure hain?')) {
+      expenses = [];
+      saveAndRender();
+    }
+  }
+
+  function exportCSV() {
+    if (expenses.length === 0) return alert('Export karne ke liye koi data nahi hai.');
+    let csv = '\uFEFFDate,Details,Amount\n';
+    expenses.forEach(e => {
+      const safeItem = '"' + e.item.replace(/"/g, '""') + '"';
+      csv += `${e.date},${safeItem},${e.amount}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Golan_Expenses_${getToday()}.csv`;
+    link.click();
+  }
+
+  render();
+</script>
+
+</body>
+</html>
